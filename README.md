@@ -1,53 +1,28 @@
-# TTNN-NN: tree-type network whose nodes are small neural networks (Section 1)
+# Tree-Type Neural Networks Revisited (ELL409)
 
-Section 1 question: *if every node of a tree-type network is itself a small neural network, how do node size, tree size and total parameter count relate, and what is the smallest network that reaches (near) 100% training accuracy?*
-Design decisions and evidence are in [docs/decisions.md](docs/decisions.md); the report (PDF, LaTeX source, and the script that regenerates every figure and table) is in [report/](report/).
+Bhargav Lad, 2024MT60942
 
-## Definitions (spec section 3)
-Labels y in {0,1}. **Score s >= 0 means predicted 1, s < 0 predicted 0** (everywhere).
+## Assignment
+Build the tree-type network (TTNN) from the tutorial with a small neural network at every node, on **CIFAR-10 (cat vs dog)** and **Cats-vs-Dogs**, and fit the training set exactly. Then:
+1. choose features for the tree and reach 100% training accuracy;
+2. look for double descent after the interpolation point;
+3. visualise the receptive fields of the nodes;
+4. make the network as small as possible.
 
-* **Node net f(x).** L = 0: `w.x + c` (the tutorial's single neuron). L >= 1: L hidden layers of width h with ReLU, linear output.
-* **Node parameters** `p(h,L) = (d+1)h + (L-1)(h+1)h + (h+1)` (L>=1; for L=1 this is `h(d+2)+1`), `p = d+1` (L=0), constant node (single-class subset) `p = 1`.
-* **Tree.** Non-root nodes are A-children (raise the parent's score) or B-children (lower it) with edge weight `w > 0`.
-  Score: `s_v(x) = f_v(x) + w_A 1[s_A(x)>=0] - w_B 1[s_B(x)>=0]`; prediction `1[s_root(x) >= 0]`.
-* **Size.** `P(T) = sum_v p(v) + (N-1)` (one combine weight per edge) = dense inference cost. The frozen trunk `P_trunk` (ResNet-18 layers used + PCA matrices) is always reported separately.
-* **Full tree** T_(h,L): grown until no node has errors. `P*(h,L) = P(T_(h,L))`, an **upper bound** on the minimal size (greedy construction).
-* **Best-first order / truncated tree T^(m)**: pop the frontier node with the largest `n_err` (ties: smaller depth, then smaller id). `P_m` = cumulative parameters of the first m nodes.
-* **m*_eps(h,L)** smallest m with training error <= eps; **P_eps** = P at that m. **h_mono** = smallest h where the root alone has train error 0 (N = 1).
-* **Fallback nodes** (created at the depth cap): L=1, width max(256,h). `fallback_share` = parameters in fallback nodes / P; a tree is *pure* iff the share is 0.
-* **Forest (one-vs-rest).** Tree k is trained on `1[y=k]`; prediction = argmax of the root scores; `P(forest) = sum_k P(T_k)`; `P_trunk` counted once.
-* **Faithful vs pruned** child subsets: faithful (default, the tutorial's table): A trains on C1|C3|C4, B on C2|C3|C4; pruned additionally drops correct samples that the child can never flip.
+## Approach
+- Nodes are linear units or one-hidden-layer MLPs of width `h`. Each node's mistakes are fixed by an A-child (raises the score) and a B-child (lowers it), with closed-form edge weights, so the full tree has zero training error.
+- Features: frozen ImageNet ResNet-18 (layer3), PCA to 64 dimensions.
+- Size is the total parameter count; the ten-class case uses one tree per class.
+- Double descent is studied by sweeping the width of the root node with label noise; receptive fields are measured by occlusion.
 
-## Reproduce (Windows, `py -3.13`)
-```
-pip install -e .                        # or: set PYTHONPATH=src
-py -3.13 -m pytest -q                   # gates (all synthetic)
-py -3.13 scripts/01_prepare.py          # pools, verified feature caches, views, sanity probes
-py -3.13 scripts/02_pilot.py --which view|lr|timing
-py -3.13 scripts/03_run_exp.py --exp A --workers 10     # A B C D G (Tier 1), E F (Tier 2)
-py -3.13 scripts/04_make_figures.py     # -> "section1 plots/" (PNG + PDF + CSV per figure, tables, facts.json)
-```
-The datasets (CIFAR-10, Microsoft Cats-vs-Dogs) are not part of the repository: `01_prepare.py` downloads them into `data/`. Cached ResNet features live in `cache/` (git-ignored). The cached features were produced earlier and verified by re-extracting 64 images per pool (spec 4.3); `01_prepare.py` rebuilds anything missing.
-Every figure reads only saved results (`results/`), never in-memory state.
+## Results
+- The tree with linear nodes needs 248 to 378 nodes; the smallest exact network is a single 32-unit node with 2,113 to 2,818 parameters.
+- The root node shows double descent in 16 of 16 settings, with the peak at the interpolation threshold.
+- Full results, figures and discussion: `report/TTNN_submission.pdf`.
 
-Section 2 (interpolation regime and double descent) and Section 3 (receptive fields):
-```
-py -3.13 scripts/06_dd_probe.py --which repro|depth|timing                 # Section 2 gate probes
-py -3.13 scripts/07_run_dd.py --exp dd_r1 --workers 11                     # dd_r1 dd_r2 dd_t dd_s (Tier 1), dd_m dd_l (Tier 2)
-py -3.13 scripts/08_dd_figures.py --tier2                                   # -> "section2 plots/"
-py -3.13 scripts/09_rf_zoo.py --workers 11                                  # Section 3 model zoo (single-threaded training is essential)
-py -3.13 scripts/10_rf_run.py --stage all                                   # sets, domain, occlusion features/maps, IG, CAM, faithfulness, edits, tree, sanity
-py -3.13 scripts/12_rf_tier2.py --stage all                                 # HOG view, forest, stability, gratings, IG-baseline
-py -3.13 scripts/11_rf_figures.py --tier2                                   # -> "section3 plots/"
-```
-**Not included in this folder** (size): the datasets (`data/`), the cached ResNet features (`cache/`) and the saved experiment outputs (`results/`). They are regenerated by `scripts/01_prepare.py` and the experiment scripts above. `report/` does not need them: every figure and table is rebuilt from the CSV/JSON in `report/data/` (the five figures of the receptive-field maps are kept as saved PDFs and are only redrawn when `results/rf` and `cache/` are present).
+## Repository
+- `src/ttnn` library, `scripts/` experiments, `configs/`, `tests/`
+- `report/` LaTeX source, `make_assets.py` (rebuilds every figure and table from `report/data`), and the PDF
+- `docs/decisions.md` design decisions
 
-Layout: `src/ttnn` (library: `rf/` = Section 3, `plots/` = all figures), `scripts/`, `configs/`, `tests/`, `docs/decisions.md` (decision register with the evidence for every claim), `results/` (run JSONs, zoo weights, saved maps), and `report/` (`main.tex`, `make_assets.py`, `data/` = the CSV/JSON behind each figure, `figs/`, `tables/`, `TTNN_submission.pdf`).
-The figure scripts above write one plots folder per section (`section1 plots/`, `section2 plots/`, `section3 plots/`); these are created when the scripts are run and are not part of the repository.
-
-## Report
-```
-py -3.13 report/make_assets.py          # regenerates report/figs, report/tables, report/numbers.tex
-py -3.13 report/check_report.py         # numbers / banned-phrase / reference checks
-cd report && pdflatex -jobname=TTNN_submission main.tex   # run twice
-```
+Datasets, cached features and raw experiment outputs are not included (size); `scripts/01_prepare.py` downloads the data and the experiment scripts regenerate the rest. Install with `pip install -e .`.
