@@ -1,0 +1,7 @@
+name: D
+set: {node.n_hidden: 1, node.steps_mult: 4}
+grid:
+  task.name: [cifar_catdog, catsdogs]
+  node.width: [4, 16, 64]
+  seed: [0]
+order: [seed, task.name, node.width]

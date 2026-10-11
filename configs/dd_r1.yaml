@@ -1,0 +1,9 @@
+name: DD-R1
+set: {dd.protocol: P1, dd.what: root, dd.kind: flip_uniform}
+blocks:
+  - grid:
+      task.name: [cifar_catdog, catsdogs]
+      dd.strength: [0.0, 0.05, 0.1, 0.2, 0.3]
+      node.width: G_P1
+      seed: [0, 1, 2, 3, 4]
+    order: [seed, dd.strength, task.name, node.width]

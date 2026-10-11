@@ -1,0 +1,12 @@
+\begin{tabular}{@{}l rr rr rr@{}}
+\toprule
+ & \multicolumn{2}{c}{$N$} & \multicolumn{2}{c}{held-out error} & \multicolumn{2}{c}{root map, Cats-vs-Dogs}\\
+\cmidrule(r){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+model & CIFAR-10 & CvD & CIFAR-10 & CvD & EA & CM\\
+\midrule
+tree, linear nodes & 282 & 175 & 0.265 & 0.175 & 0.754 & 0.499\\
+tree, $h=8$ & 9 & 8 & 0.234 & 0.164 & 0.780 & 0.509\\
+single node, $h=32$ & 1 & 1 & 0.231 & 0.154 & 0.779 & 0.498\\
+single node, $h=256$ & 1 & 1 & 0.209 & 0.136 & 0.766 & 0.504\\
+\bottomrule
+\end{tabular}

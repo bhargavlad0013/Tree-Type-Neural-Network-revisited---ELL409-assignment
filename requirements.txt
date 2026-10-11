@@ -1,0 +1,12 @@
+torch>=2.1
+torchvision
+numpy
+scipy
+scikit-learn
+pandas
+matplotlib
+tqdm
+pyyaml
+pillow
+datasets
+pytest

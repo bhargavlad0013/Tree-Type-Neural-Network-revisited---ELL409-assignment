@@ -1,0 +1,9 @@
+name: DD-T
+set: {dd.protocol: P1, dd.what: tree, dd.kind: flip_uniform, tree.mode: faithful}
+blocks:
+  - grid:
+      task.name: [cifar_catdog, catsdogs]
+      dd.strength: [0.0, 0.1, 0.2]
+      node.width: [0, 2, 4, 8, 16, 24, 32, 48, 64, 128]
+      seed: [0, 1, 2]
+    order: [seed, dd.strength, task.name, node.width]

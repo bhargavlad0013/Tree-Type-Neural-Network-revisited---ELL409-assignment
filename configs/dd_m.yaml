@@ -1,0 +1,12 @@
+name: DD-M
+set: {dd.protocol: P1, dd.what: root}
+blocks:
+  - set: {dd.kind: flip_ambiguity}
+    grid: {task.name: [cifar_catdog, catsdogs], dd.strength: [0.1, 0.2], node.width: G_P1, seed: [0, 1, 2]}
+    order: [seed, dd.strength, task.name, node.width]
+  - set: {dd.kind: feat_gauss}
+    grid: {task.name: [cifar_catdog, catsdogs], dd.strength: [0.5, 1.0, 2.0], node.width: G_P1, seed: [0, 1, 2]}
+    order: [seed, dd.strength, task.name, node.width]
+  - set: {dd.kind: feat_t}
+    grid: {task.name: [cifar_catdog, catsdogs], dd.strength: [0.5, 1.0, 2.0], node.width: G_P1, seed: [0, 1, 2]}
+    order: [seed, dd.strength, task.name, node.width]

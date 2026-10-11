@@ -1,0 +1,7 @@
+name: B
+grid:
+  task.name: [cifar_catdog, catsdogs]
+  node.n_hidden: [2, 3]
+  node.width: [4, 8, 16, 32, 64, 128, 256]
+  seed: [0, 1, 2]
+order: [seed, task.name, node.n_hidden, node.width]

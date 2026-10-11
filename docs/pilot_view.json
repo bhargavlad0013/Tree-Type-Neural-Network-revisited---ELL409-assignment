@@ -1,0 +1,130 @@
+{
+ "rows": [
+  {
+   "task": "cifar_catdog",
+   "h": 4,
+   "view": "low",
+   "N": 66,
+   "P": 17555,
+   "val_err": 0.44449999928474426,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "cifar_catdog",
+   "h": 4,
+   "view": "mid",
+   "N": 32,
+   "P": 8511,
+   "val_err": 0.2280000001192093,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "cifar_catdog",
+   "h": 4,
+   "view": "sem",
+   "N": 46,
+   "P": 12235,
+   "val_err": 0.2535000145435333,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "cifar_catdog",
+   "h": 32,
+   "view": "low",
+   "N": 3,
+   "P": 6341,
+   "val_err": 0.4415000081062317,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "cifar_catdog",
+   "h": 32,
+   "view": "mid",
+   "N": 2,
+   "P": 4227,
+   "val_err": 0.23649999499320984,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "cifar_catdog",
+   "h": 32,
+   "view": "sem",
+   "N": 3,
+   "P": 6341,
+   "val_err": 0.24199999868869781,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "catsdogs",
+   "h": 4,
+   "view": "low",
+   "N": 63,
+   "P": 16757,
+   "val_err": 0.41850000619888306,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "catsdogs",
+   "h": 4,
+   "view": "mid",
+   "N": 30,
+   "P": 7979,
+   "val_err": 0.1665000021457672,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "catsdogs",
+   "h": 4,
+   "view": "sem",
+   "N": 27,
+   "P": 7181,
+   "val_err": 0.1770000010728836,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "catsdogs",
+   "h": 32,
+   "view": "low",
+   "N": 3,
+   "P": 6341,
+   "val_err": 0.3919999897480011,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "catsdogs",
+   "h": 32,
+   "view": "mid",
+   "N": 1,
+   "P": 2113,
+   "val_err": 0.15649999678134918,
+   "interpolated": true,
+   "unresolved": 0
+  },
+  {
+   "task": "catsdogs",
+   "h": 32,
+   "view": "sem",
+   "N": 3,
+   "P": 6341,
+   "val_err": 0.15649999678134918,
+   "interpolated": true,
+   "unresolved": 0
+  }
+ ],
+ "mean_val_err": {
+  "low": 0.424125000834465,
+  "mid": 0.19687499850988388,
+  "sem": 0.20725000277161598
+ },
+ "choice": "mid"
+}

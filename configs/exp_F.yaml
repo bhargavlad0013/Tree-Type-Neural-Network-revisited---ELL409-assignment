@@ -1,0 +1,8 @@
+name: F
+set: {node.n_hidden: 1}
+grid:
+  task.name: [cifar_catdog, catsdogs]
+  views.d: [8, 16, 32, 128]
+  node.width: [0, 2, 8, 32, 128]
+  seed: [0, 1, 2]
+order: [seed, task.name, views.d, node.width]

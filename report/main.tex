@@ -1,0 +1,429 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[top=1.7cm,bottom=1.7cm,left=1.8cm,right=1.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[compact]{titlesec}
+\usepackage[colorlinks=true,linkcolor=blue!40!black,urlcolor=blue!40!black]{hyperref}
+
+\input{numbers}
+
+\captionsetup{font=footnotesize,labelfont=bf,skip=3pt}
+\setlist{itemsep=1pt,topsep=2pt,parsep=0pt,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{7pt}{2pt}
+\titlespacing*{\subsection}{0pt}{5pt}{1pt}
+
+\newcommand{\Pstar}{\ensuremath{P^{*}}}
+\newcommand{\hint}{h_{\mathrm{interp}}}
+\newcommand{\eH}{e_H}
+\newcommand{\ntrain}{n_{\mathrm{train}}}
+\newcommand{\tablefont}{\footnotesize\setlength{\tabcolsep}{3.5pt}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title
+\begin{center}
+{\Large\bfseries Tree-Type Neural Networks Revisited}\\[2pt]
+{\normalsize Exact fitting, minimum size, double descent and receptive fields}\\[3pt]
+{\small Bhargav Lad, 2024MT60942}\\[1pt]
+{\small Code (private repository): \url{https://github.com/bhargavlad0013/Tree-Type-Neural-Network-revisited---ELL409-assignment}}
+\end{center}
+\vspace{-4pt}
+
+\begin{abstract}\noindent\small
+We build the tree-type network (TTNN) with a small neural network at every node, on CIFAR-10 (cat vs dog) and Cats-vs-Dogs with frozen ResNet-18 features; it reaches 100\% training accuracy on both.
+The tutorial tree with linear nodes needs \nLinCvd--\nLinCifar{} nodes; wider nodes shrink it as $N\propto p^{-1.5}$, and the smallest exact network is a single 32-unit node with \pMinCvd--\pMinCifar{} parameters, \pRatioCvd--\pRatioCifar$\times$ fewer than the linear tree (\pMinBig{} with a $4\times$ training budget).
+A ten-class one-vs-rest forest is exact at \forestMinP{} parameters (validation accuracy \forestMinVal); softmax regression with \softP{} parameters reaches \softVal.
+With label noise the root node shows double descent in \nDetected{} of \nSettings{} settings, with the peak within one octave of the interpolation threshold, which moves from width \hiLow{} to \hiHigh{} ($p/n$ from \pnLow{} to \pnHigh) as noise goes from 0 to 0.3; full trees give no second descent.
+Occlusion maps show the root attending to the face for confident cases and diffusely on average, capacity changing the error but not the map, and map stability across seeds lowest at the interpolation width.
+\end{abstract}
+
+% ------------------------------------------------------------------ 1
+\section{Introduction}
+The assignment asks for a tree-type network whose nodes are small neural networks, trained to fit the training set exactly on CIFAR-10 and Cats-vs-Dogs, with double descent after interpolation, receptive-field visualisation, and a minimal network size.
+
+This report does the following.
+(i) A tree with MLP nodes of width $h$ is built from the tutorial's construction and made exact on the training set (Sec.~2, 3).
+(ii) The total parameter count is minimised over node width and depth, and the construction is extended to ten classes with one tree per class (Sec.~4).
+(iii) Double descent is studied by sweeping the width of the root node with label noise, and compared with the full tree (Sec.~5).
+(iv) Receptive fields of the nodes are measured by occlusion (Sec.~6).
+
+The smallest exact network found is a single hidden-layer node of 32 units. Trees pay off only when nodes are narrow, and they generalise no better than the critical single node.
+
+% ------------------------------------------------------------------ 2
+\section{Method}
+\subsection{Setup and assumptions}
+\begin{enumerate}[label=A\arabic*,leftmargin=2.2em]
+\item Labels are $y\in\{0,1\}$; a score $s(x)\ge0$ means class 1.
+\item Nodes see a fixed 64-d feature vector from a frozen ResNet-18 trunk (view \texttt{mid}), PCA-whitened with PCA fitted on training rows only.
+\item $\ntrain=5000$ (stratified), validation 2000 (disjoint), test is the official split (CIFAR-10) or a 20\% hold-out (Cats-vs-Dogs); all selection uses validation.
+\item Training is full-batch Adam; loss and step budget rule are the same for every width.
+\item A model interpolates if its training error against the labels it was trained on is zero.
+\item Network size $P$ excludes the frozen trunk (\trunkM M parameters for \texttt{mid}).
+\end{enumerate}
+
+\subsection{Definitions}
+A \emph{node network} $f(x)$ is linear ($L=0$, written $h=\mathrm{lin}$) or an MLP with $L$ ReLU hidden layers of width $h$ and a scalar output; it has $p(h,L)=(d{+}1)h+(L{-}1)(h{+}1)h+(h{+}1)$ parameters ($d{+}1$ for $L=0$, 1 for a constant node), i.e.\ $p=66h+1$ for $L=1$, $d=64$.
+In a \emph{tree}, every non-root node is the A-child (raises its parent's score) or B-child (lowers it) with edge weight $w>0$:
+\begin{equation}
+s_v(x)=f_v(x)+w_A\,\mathbf 1[s_A(x)\ge0]-w_B\,\mathbf 1[s_B(x)\ge0],\qquad \text{prediction }\mathbf 1[s_{\mathrm{root}}(x)\ge0].
+\end{equation}
+The size is $P=\sum_v p(v)+(N-1)$ for $N$ nodes and depth $D$ (root at 0). The \emph{full tree} is grown until no node errs on its own subset; $\Pstar$ is its size and $P^*_{\min}=\min_h\Pstar(h)$ the smallest exact network found. A depth cap (30) would replace a node by a wide fallback net; none occurred.
+A \emph{forest} for $K$ classes has one tree per class (class $k$ against the rest), predicts $\arg\max_k s^{(k)}_{\mathrm{root}}$ and has $P=\sum_kP_k$.
+The held-out error $\eH$ pools validation and test. Label noise $\rho$ flips exactly $\mathrm{round}(\rho\ntrain)$ training labels uniformly at random (nested over $\rho$, training set only).
+The interpolation threshold $\hint$ is the smallest width from which the seed-mean training error stays $\le0.001$ (5 of 5000 samples).
+
+\begin{table}[h]\centering\tablefont
+\begin{tabular}{@{}cl@{\hspace{1.5em}}cl@{\hspace{1.5em}}cl@{}}
+\toprule
+$h,L$ & node width, hidden layers & $P,\Pstar$ & size; size of the full tree & $\hint$ & interpolation threshold\\
+$p(h,L)$ & parameters of one node & $P^*_{\min}$ & smallest exact network & $\rho$ & label-flip fraction\\
+$N,D$ & nodes, depth of a tree & $\eH$ & held-out error (val + test) & $K$ & number of classes\\
+\bottomrule
+\end{tabular}
+\caption{Notation.}
+\end{table}
+
+\subsection{Tree construction}
+A node trained on a subset $S$ gives scores $z=f_v(x)$. The samples of $S$ split into four groups:
+\begin{center}\tablefont
+\begin{tabular}{@{}llll@{}}
+\toprule
+$C_1$: label 0, $z<0$ & $C_2$: label 1, $z\ge0$ & $C_3$: label 1, $z<0$ & $C_4$: label 0, $z\ge0$\\
+correct & correct & should be 1, node says 0 & should be 0, node says 1\\
+\bottomrule
+\end{tabular}
+\end{center}
+The A-child fixes $C_3$: it is trained on $C_1\cup C_3\cup C_4$ with label 1 on $C_3$, and $w_A=\max_{C_3}(-z)+1$. The B-child fixes $C_4$: it is trained on $C_2\cup C_3\cup C_4$ with label 1 on $C_4$, and $w_B=\max_{C_4}z+1$. A node with $C_3\cup C_4=\emptyset$ is a leaf.
+If both children are exact on their own subsets, the node is exact: a $C_3$ sample has $A=1$, $B=0$ and $s=z+w_A\ge1$; a $C_4$ sample has $B=1$, $A=0$ and $s=z-w_B\le-1$; a $C_1$ sample has $A=0$ and $B$ can only lower $s$, so $s\le z<0$; a $C_2$ sample has $B=0$ and $A$ can only raise $s$, so $s\ge z\ge0$. By induction from the leaves the full tree has zero training error, and the code asserts this.
+
+\subsection{Training and features}
+Each node is trained by Adam (lr $3\cdot10^{-3}$) with class-balanced cross-entropy for at most $\min(10^4,300+8h)$ steps (the \emph{default budget}), stopping at the first check with zero errors on its own subset. The \emph{$4\times$ budget} is $\min(10^4,4(300+8h))$ steps. Sections 3 and 4 use the default budget except where stated; Sections 5 and 6 use the $4\times$ budget. The smallest exact size depends on the budget (Sec.~4).
+Features come from ImageNet-pretrained ResNet-18 (frozen, label-free), standardised and reduced by whitened PCA to 64 dimensions. The three views are \texttt{low} (raw $32{\times}32$ pixels), \texttt{mid} (layer3, global-average-pooled, 256-d) and \texttt{sem} (layer4, 512-d); \texttt{mid} is the default.
+
+\subsection{Evaluation protocol}
+Sweeps use 3 seeds (2 for the forest, 5 for the root-only and stability experiments); bands in figures are min--max over seeds. The width grid is lin, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 256, 512, 1024 with $L=1$, refined to step 2 around the threshold in Sec.~5; width axes are log-scaled with lin as the first tick. Root-only models are trained with protocol P1 (stop at the first zero training error, the TTNN's own rule); protocol P2 (4000 fixed steps) is in the appendix. Receptive-field maps use occlusion (Sec.~6). Every figure and table is generated by \texttt{report/make\_assets.py} from saved run outputs.
+
+% ------------------------------------------------------------------ 3
+\section{Results: overfitting and tree structure}
+The tree with linear nodes reaches 100\% training accuracy on both datasets (Table~\ref{tab:base}) with \nLinCvd{} nodes and \basePCvd{} parameters on Cats-vs-Dogs and \nLinCifar{} nodes and \basePCifar{} on CIFAR-10, i.e.\ \baseRatioCvd--\baseRatioCifar$\times$ more parameters than training samples. Test accuracy is \baseTestCvd{} and \baseTestCifar. The linear root alone, a non-interpolating model, has higher test accuracy (\rootTestCvd, \rootTestCifar), and so does logistic regression (\lrTestCvd, \lrTestCifar): exactness costs \rootGapCvd{} (Cats-vs-Dogs) and \rootGapCifar{} (CIFAR-10) in test accuracy.
+
+\begin{table}[h]\centering\tablefont
+\input{tables/T1_baseline}
+\caption{Baseline trees with linear nodes ($h=0$, default budget) and reference models on the same 64 features (mean of 3 seeds). Train accuracy in percent, validation and test accuracy as fractions.}
+\label{tab:base}
+\end{table}
+
+Figure~\ref{fig:trees}a shows the first four levels of the tree: the upper levels are almost complete binary trees, and nodes below the root are fitted on the errors of their parents, so their own error rate (colour) is \nodeErrLo--\nodeErrHi{} (10th to 90th percentile over depths 1 to 3). The $h=8$ tree (Fig.~\ref{fig:trees}b) needs \fOneNEight{} nodes and \fOnePEight{} parameters against \fOneNLin{} nodes and \fOnePLin{} parameters for the linear tree (Cats-vs-Dogs, seed 0).
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figs/F1_trees}
+\caption{Cats-vs-Dogs, seed 0. Node area grows with $\log n_{\mathrm{train}}$ of the node's subset, colour is its own error rate.}
+\label{fig:trees}
+\end{figure}
+
+Truncated trees are not usable classifiers. The training error of the first $m$ nodes is not monotone: on CIFAR-10 it is \truncOneCifar{} for the root, \truncTwoCifar{} for $m=2$ and \truncSixteenCifar{} for $m=16$, and it reaches zero only at $m=N$.
+
+Features dominate generalisation (Table~\ref{tab:views}). At $h=256$ the validation error with \texttt{low} is \viewGapCifar{} (CIFAR-10) and \viewGapCvd{} (Cats-vs-Dogs) above that with \texttt{mid}. \texttt{mid} beats \texttt{sem} on CIFAR-10 (by \midSemCifarLo{} to \midSemCifarHi{} at $h\ge16$), while on Cats-vs-Dogs \texttt{sem} is lower by up to \midSemCvdBest. Extra hidden layers per node give no size benefit: the smallest $\Pstar$ for $L=2$ is \depthPCCifar{} and \depthPCCvd, for $L=3$ \depthPDCifar{} and \depthPDCvd, against \depthPBCifar{} and \depthPBCvd{} for $L=1$ (CIFAR-10, Cats-vs-Dogs).
+
+\begin{table}[h]\centering\tablefont
+\input{tables/T3_views}
+\caption{Validation error of the full tree by feature view and node width ($L=1$).}
+\label{tab:views}
+\end{table}
+
+A tree of linear nodes fits the training set exactly but has several times more parameters than samples and generalises worse than its root. Feature quality matters more than tree architecture.
+
+% ------------------------------------------------------------------ 4
+\section{Results: minimising the network}
+\Pstar{} is U-shaped in the node width (Fig.~\ref{fig:size}, Table~\ref{tab:width}). Between lin and $h=16$ the number of nodes falls as $N\propto p^{-a}$ with $a=\expoCifar$ (CIFAR-10) and \expoCvd{} (Cats-vs-Dogs), faster than the node size grows, so $\Pstar$ falls. It is smallest where the root alone interpolates, at $h=\hMinCifar$ on both datasets, with $P^*_{\min}=\pMinCifar$ ($N=\nMinCifar$ on average) on CIFAR-10 and \pMinCvd{} on Cats-vs-Dogs: \pRatioCifar$\times$ and \pRatioCvd$\times$ smaller than the linear tree. To the right of the minimum the tree is one node and $\Pstar=p(h)=66h+1$.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figs/F2_size}
+\caption{Total size $\Pstar$ of the full tree and number of nodes $N$ against node width (default budget). Dotted: parameters of the root alone.}
+\label{fig:size}
+\end{figure}
+
+\begin{table}[t]\centering\tablefont
+\input{tables/T2_width_sweep}
+\caption{Full interpolating tree by node width ($L=1$, default budget, mean of 3 seeds). Val and test: error. Minimum $\Pstar$ in bold.}
+\label{tab:width}
+\end{table}
+
+The smallest exact network is therefore a single hidden-layer node. With the $4\times$ budget the root alone interpolates already at $h=\hMinBig$ with \pMinBig{} parameters on both datasets (appendix Table~\ref{tab:budget}), so $P^*_{\min}$ is an upper bound that depends on the training budget. The frozen trunk has \trunkM M parameters, three orders of magnitude more than the tree.
+
+\subsection{Ten classes}
+One tree per class gives a forest with 100\% training accuracy by construction (Table~\ref{tab:forest}). The linear forest has \forestLinN{} nodes and \forestLinP{} parameters. The smallest exact forest has \forestMinP{} parameters (\forestMinN{} nodes, $h=16$), \forestRatio$\times$ fewer, at validation accuracy \forestMinVal; accuracy rises to \forestBestVal{} at $h=256$. The hardest class tree is \hardestClass{} (\hardestN{} nodes at $h=0$), the easiest \easiestClass{} (\easiestN). Softmax regression on the same features, with \softP{} parameters, reaches \softVal{} validation accuracy: above the smallest exact forest and equal to the $h=64$ forest (\forestSixtyFourVal).
+
+\begin{table}[h]\centering\tablefont
+\input{tables/T4_forest}
+\caption{One-vs-rest forest on CIFAR-10 ($\ntrain=5000$, 2 seeds). Training accuracy is 100\% for every width.}
+\label{tab:forest}
+\end{table}
+
+Wider nodes remove nodes faster than they add parameters until one node suffices, at \pMinCvd--\pMinCifar{} parameters. Exactness for ten classes costs \forestMinRatioN$\times$ the number of training samples, and softmax regression matches the $h=64$ forest.
+
+% ------------------------------------------------------------------ 5
+\section{Results: double descent}
+Every full tree interpolates, so the tree cannot be placed on the under-parameterised side. We sweep the width of the root node instead (protocol P1, $4\times$ budget, $\rho\in\{0,0.05,0.1,0.2,0.3\}$).
+
+Held-out error peaks where the root first interpolates and falls again at larger widths (Fig.~\ref{fig:dd}, Table~\ref{tab:peaks}). The peak criterion (window $[\hint/4,4\hint]$, 95\% bootstrap lower bounds of both the rise $d_{\mathrm{up}}$ and the fall $d_{\mathrm{down}}$ above 0.005) detects it in \nDetected{} of \nSettings{} settings (both protocols, both datasets; smallest lower bound \dUpLowerMin), with the peak within one octave of $\hint$ in all of them.
+\begin{itemize}
+\item The rise grows with noise: $d_{\mathrm{up}}=\dUpZeroCifar\to\dUpHighCifar$ (CIFAR-10) and \dUpZeroCvd$\to$\dUpHighCvd{} (Cats-vs-Dogs) from $\rho=0$ to $0.3$.
+\item The fall is \dDownMin--\dDownMax{} at every $\rho$. For $\rho>0$ the second descent is partial: the best interpolating width is worse than the best small width by \gSmall--\gAbsMax{} (e.g.\ CIFAR-10, $\rho=0.2$: \bestLargeTwoCifar{} against \bestSmallTwoCifar).
+\item At $\rho=0$ the peak is \peakZeroCifar{} against \bestSmallZeroCifar{} (CIFAR-10) and \peakZeroCvd{} against \bestSmallZeroCvd{} (Cats-vs-Dogs), and the error returns to the linear-node level (\tailZeroCifar, \tailZeroCvd). The features leave \bestSmallZeroCvd--\bestSmallZeroCifar{} error, so the clean labels already contain a part the node cannot predict.
+\end{itemize}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figs/F3_double_descent}
+\caption{Root-only held-out error against width, P1. Dashed: $h<\hint$; solid: interpolating; dotted vertical: $\hint$; dot: peak.}
+\label{fig:dd}
+\end{figure}
+
+\begin{table}[t]\centering\tablefont
+\input{tables/T5_peaks}
+\caption{Peak criterion, protocol P1. $p/n$ is the parameter count at $\hint$ over $\ntrain$; $e(h_{\max})$ is the error at $h=1024$.}
+\label{tab:peaks}
+\end{table}
+
+The threshold moves with noise from $\hint=\hiLow$--\hiLowMax{} at $\rho=0$ to \hiHigh{} at $\rho=0.3$, and $p/n$ rises from \pnLow--\pnLowMax{} to \pnHigh. A threshold unit can memorise about two points per parameter (Cover), i.e.\ $p/n\approx0.5$ for random labels; the measured ratio approaches this as the labels get noisier. The flipped labels are fit progressively: the fraction of flipped labels fit rises from chance ($\approx\rho$) to 1 exactly at $\hint$, and the error against the clean training labels then equals $\rho$ (Fig.~\ref{fig:phi}). The peak sits where the node first has capacity to memorise every flipped label.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figs/F4_memorisation}
+\caption{$\rho=0.2$, P1. Fraction of flipped training labels fit by the root, and its error against the clean training labels (dotted: $\rho$; vertical: $\hint$).}
+\label{fig:phi}
+\end{figure}
+
+With the training size, $\hint$ grows sublinearly (Table~\ref{tab:nscale}): the log--log slope is \nSlope, and $p/n$ falls from \pnScaleSmall{} to \pnScaleBig{} as $n$ goes from 1250 to 5000. The peak follows $\hint$ at every $n$.
+
+\begin{table}[h]\centering\tablefont
+\input{tables/T6_nscaling}
+\caption{Threshold and peak against training size ($\rho=0.2$, P1). Fitted slope of $\log_2\hint$ on $\log_2 n$: \nSlope{} for both datasets.}
+\label{tab:nscale}
+\end{table}
+
+\subsection{Tree against root}
+Full trees (Fig.~\ref{fig:tree}) with narrow nodes ($h\le16$) have held-out error at the height of the root-only peak whatever the width: \narrowLoTwoCifar--\narrowHiTwoCifar{} on CIFAR-10 at $\rho=0.2$ against a peak of \peakTwoCifar, and \narrowLoZeroCvd--\narrowHiZeroCvd{} on Cats-vs-Dogs at $\rho=0$ against \peakZeroCvd. Adding nodes gives no second descent, and at equal total parameters the tree is no better than one node, and clearly worse above $10^4$ parameters. The gap to a width-256 node below the threshold is \gapWideLoTwoCifar--\gapWideHiTwoCifar{} on CIFAR-10 at $\rho=0.2$, no larger than at $\rho=0$ (\gapWideLoZeroCifar--\gapWideHiZeroCifar). Against the linear root it grows with noise, from \gapLinZeroCifar{} to \gapLinTwoCifar{} (CIFAR-10) and from \gapLinZeroCvd{} to \gapLinTwoCvd{} (Cats-vs-Dogs). Trees of linear nodes grow with noise from \treeNZeroCvd{} to \treeNTwoCvd{} nodes (\treePZeroCvd{} to \treePTwoCvd{} parameters) on Cats-vs-Dogs and from \treeNZeroCifar{} to \treeNTwoCifar{} nodes on CIFAR-10, while one node of \pMinCvd{} parameters interpolates at $h=32$ for every $\rho\le0.2$.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figs/F5_tree_vs_root}
+\caption{Held-out error against total parameters: root only (line, $p(h)$) and full tree (diamonds, $\Pstar(h,\rho)$, bars min--max over seeds). Every diamond interpolates the noisy training set.}
+\label{fig:tree}
+\end{figure}
+
+The root node shows double descent with a peak at its interpolation threshold, and noise raises the peak and the threshold. A tree grown just until it interpolates sits at the peak and does not leave it.
+
+% ------------------------------------------------------------------ 6
+\section{Results: receptive fields}
+Each node sees the whole $64{\times}64$ image through a global average pool (theoretical fields 211 px for \texttt{mid} and 435 px for \texttt{sem}), so the useful notion is the effective field, measured by occlusion: a 16 px window (8 px for \texttt{low}), stride 4 (2), replaced by the ImageNet-mean colour; the drop in the node score gives a map. Red supports dog, blue supports cat, and each panel is scaled to its own maximum. Maps resolve the $4{\times}4$ (\texttt{mid}) and $2{\times}2$ (\texttt{sem}) feature grid. Cats-vs-Dogs images are shown from the cached 64 px crop, upscaled. Integrated gradients were also computed; their completeness check held for only \igOkCifar\% (CIFAR-10) and \igOkCvd\% (Cats-vs-Dogs) of maps, below the 95\% required, and they agree with occlusion at Spearman \igAgreeLo--\igAgreeHi{} on \texttt{mid} and \texttt{sem}, so only occlusion and exact CAM or templates are used. Maps of a trained root differ from those of the same root at random initialisation (similarity \sanityModelCvd{} and \sanityModelCifar).
+
+\subsection{Per-node maps}
+The eight highest-scoring held-out images for the $h=8$ root are dogs with the response on the nose and muzzle; the eight lowest are cats with the response on the whole face (Fig.~\ref{fig:extremes}). These are extremes. Over 200 held-out images the maps are diffuse: effective-area fraction \eaLow--\eaHigh{} and centre mass \cmMid{} (a uniform map gives 1 and 0.5).
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figs/F6_root_extremes}
+\caption{Cats-vs-Dogs, root of the $h=8$ tree, occlusion maps of the 8 highest and 8 lowest scoring held-out images.}
+\label{fig:extremes}
+\end{figure}
+
+Children look elsewhere (Fig.~\ref{fig:treemaps}). Their highest-scoring training images are mostly cluttered scenes, and the maps sit on bodies, clothing and background rather than faces, which fits their training on the root's errors. Map similarity over the 24 display images is \simRootA{} between the root and its A-child, \simRootB{} for the B-child, and has median \simMedian{} over all pairs of the eight nodes.
+
+\begin{figure}[h]\centering
+\includegraphics{figs/F7_tree_of_maps}
+\caption{Cats-vs-Dogs, $h=8$ tree: mean signed occlusion map of each node over 8 training images of its own subset. Frame: root black, A-child green, B-child orange; edge labels are $w_A$, $w_B$; $n$ and err are the node's subset size and errors.}
+\label{fig:treemaps}
+\end{figure}
+
+\subsection{Feature views and capacity}
+The three views give different fields (Fig.~\ref{fig:views}). \texttt{low} maps follow the image layout (the exact linear template is a set of blobs on a pixel grid); \texttt{mid} and \texttt{sem} maps are blocky and often of opposite sign for the same image. Edits of the input show why (Table~\ref{tab:interv}): \texttt{low} keeps \blurLow{} of its score under blur and loses most of it under a horizontal flip (\hflipLow), while \texttt{mid} loses most of it under blur (\blurMid) and keeps \hflipMid{} under the flip.
+
+\begin{figure}[h]\centering
+\begin{minipage}[c]{0.62\linewidth}\centering
+\includegraphics[width=\linewidth]{figs/F8_views}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.36\linewidth}\centering\tablefont
+\input{tables/T8_interventions}
+\captionof{table}{Fraction of the root score kept after each edit ($h=8$, Cats-vs-Dogs).}
+\label{tab:interv}
+\end{minipage}
+\caption{Cats-vs-Dogs, roots of the $h=8$ trees for each view and the exact linear template of the \texttt{low} root, on four display images (confident cat, confident dog, one error of each class).}
+\label{fig:views}
+\end{figure}
+
+Capacity changes the error and leaves the field alone (Table~\ref{tab:cap}). From the linear tree to a width-256 node, held-out error falls by \capGainCvd{} (Cats-vs-Dogs) and \capGainCifar{} (CIFAR-10), while the map statistics stay in the same narrow range.
+
+\begin{table}[h]\centering\tablefont
+\input{tables/T7_capacity_rf}
+\caption{Interpolating models of increasing capacity (\texttt{mid}). CvD: Cats-vs-Dogs. EA: effective-area fraction, CM: centre mass of the root map over 200 held-out images. These models use the $4\times$ budget, so $N$ differs from Table~\ref{tab:base}.}
+\label{tab:cap}
+\end{table}
+
+\subsection{Stability at the interpolation threshold}
+Seed stability is the mean pairwise Spearman correlation between the maps of root-only nodes trained with different seeds (Fig.~\ref{fig:stab}). With clean labels it falls from 1 (linear) to \stabMinZeroCifar{} and \stabMinZeroCvd{} at $h=\stabMinHZeroCifar$, next to the interpolation threshold ($\hint=\hiLow$ and \hiLowMax), and recovers to \stabEndZeroCifar{} and \stabEndZeroCvd{} at $h=256$. With $\rho=0.2$ it falls to \stabMinTwoCvd{} (Cats-vs-Dogs, $h=\stabMinHTwoCvd$) and \stabMinTwoCifar{} (CIFAR-10, $h=\stabMinHTwoCifar$; $\hint=\hiTwo$), with partial recovery (\stabEndTwoCvd, \stabEndTwoCifar). Similarity to the linear root's map has the same shape, with minima \simMinZeroCvd--\simMinZeroCifar{} clean and \simMinTwoCvd--\simMinTwoCifar{} noisy. At the width where the node first fits its training set its held-out error is highest (Sec.~5) and its map depends most on the seed.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figs/F9_stability}
+\caption{Seed stability of the root map (100 held-out images, 5 seeds) against width. Dotted: $\hint$ at the same noise level.}
+\label{fig:stab}
+\end{figure}
+
+Confident predictions rest on the face, typical ones on diffuse regions, and children on clutter. The view fixes what the map looks like, capacity does not.
+
+% ------------------------------------------------------------------ 7
+\section{Discussion and conclusions}
+\begin{enumerate}
+\item The tree with MLP nodes fits both training sets exactly. With linear nodes it needs \nLinCvd--\nLinCifar{} nodes and \basePCvd--\basePCifar{} parameters, and generalises worse than its linear root (test accuracy \baseTestCifar{} against \rootTestCifar{} on CIFAR-10).
+\item Wider nodes shrink the tree as $N\propto p^{-1.5}$. The smallest exact network found is one 32-unit node with \pMinCvd--\pMinCifar{} parameters, \pRatioCvd--\pRatioCifar$\times$ smaller than the linear tree, and \pMinBig{} with a $4\times$ training budget. Trees pay off only for narrow nodes.
+\item Features set generalisation: \texttt{low} is about 0.2 worse than \texttt{mid} in validation error, and more hidden layers per node give no size benefit.
+\item The ten-class forest is exact at \forestMinP{} parameters (validation accuracy \forestMinVal) and reaches \forestBestVal{} at $h=256$; softmax regression with \softP{} parameters reaches \softVal.
+\item The root node shows double descent in \nDetected{} of \nSettings{} settings, with the peak within one octave of the interpolation threshold; noise moves the threshold from \hiLow{} to \hiHigh{} widths ($p/n$ \pnLow{} to \pnHigh) and raises the peak, and the second descent is partial. Full trees stay at the peak level and give no second descent.
+\item Receptive fields: the root attends to the face for confident cases and diffusely on average, children to clutter, \texttt{low} to layout and \texttt{mid}/\texttt{sem} to flip-invariant detail; capacity changes the error, not the map; map stability is lowest at the interpolation width (\stabMinZeroCifar{} clean, \stabMinTwoCvd--\stabMinTwoCifar{} at $\rho=0.2$).
+\end{enumerate}
+
+% ------------------------------------------------------------------ 8
+\section{Limitations and future work}
+\begin{itemize}
+\item Both binary tasks are the same semantic problem, so they are not independent evidence; the ten-class forest is the only other check. $\ntrain=5000$ throughout, and the size minimum may scale with $\ntrain$.
+\item $\Pstar$ is an upper bound: one greedy growth rule, one optimiser, a coarse width grid (24, 32, 48 near the minimum), and a budget that moves the minimum from $h=32$ to 24 and is not shown to have converged.
+\item Confidence intervals cover seed variation only; the training subset and held-out set are fixed. Widths end at 1024 (512 for P2), so the second descent may continue. $\hint$ uses a tolerance of 5 samples and depends on the optimiser (full-batch Adam, no regularisation, no early stopping).
+\item The peak at $\rho=0$ depends on the features leaving unexplained error. The sizes exclude the frozen trunk.
+\item Maps are occlusion attributions with one baseline colour and one window size, at the resolution of a $4{\times}4$ or $2{\times}2$ feature grid. The explanations for the child maps, for the map instability at the threshold, and for why $h=1$ nodes already cut $\Pstar$ by \oneCut\% relative to linear nodes are untested.
+\end{itemize}
+Future work: a single multiclass network with a shared hidden layer instead of ten trees; a finer width search and larger budget to tighten $P^*_{\min}$; per-node feature subspaces or views; early stopping and other noise models for the double-descent sweep.
+
+% ------------------------------------------------------------------ appendix
+\clearpage
+\appendix
+\makeatletter\setlength{\@fptop}{0pt}\setlength{\@fpsep}{10pt}\setlength{\@fpbot}{0pt plus 1fil}\makeatother
+\section*{Appendix A: tree size and features (Sections 3 and 4)}
+\subsection*{Training budget and the size minimum}
+At the default budget, \capLin{} of the nodes in linear trees and \capOne{} of the nodes in $h=1$ trees stop at the step cap with errors left, which inflates $N$ and $\Pstar$ at small width; the share is \capBigMax{} for $h\ge48$. Quadrupling the budget shrinks the trees at every width below the threshold (Table~\ref{tab:budget}).
+
+\begin{table}[!htbp]\centering\tablefont
+\input{tables/A2_budget}
+\caption{$P^*$ and $N$ of the full tree at the default and $4\times$ budget ($\rho=0$, 3 seeds).}
+\label{tab:budget}
+\end{table}
+
+\subsection*{Cost of exactness}
+Tolerating 10\% training error needs \epsTenPCvd{} parameters on Cats-vs-Dogs and \epsTenPCifar{} on CIFAR-10, against \pMinCvd{} and \pMinCifar{} for exactness (Fig.~\ref{fig:a-eps}).
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/A4_cost_of_exactness}
+\caption{Parameters needed by the first $m$ nodes of the full tree to reach training error at most $\varepsilon$, against node width (mean of 3 seeds).}
+\label{fig:a-eps}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/A1_isosize_map}
+\caption{Parameter count $P(h,m)$ (top) and training error (bottom) of the first $m$ nodes of the full tree at width $h$ (default budget, mean of 3 seeds). Grey: $m>N$; black line: $N$; star: smallest $\Pstar$.}
+\label{fig:a-iso}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/A2_depth_heatmap}
+\caption{$\Pstar$ of the full tree for node width $h$ and hidden layers $L$ (default budget, mean of 3 seeds); frame: smallest.}
+\label{fig:a-depth}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/A3_frontier}
+\caption{Validation error against total parameters for every interpolating network (view, width, depth; mean of 3 seeds). Line: Pareto front.}
+\label{fig:a-front}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/A5_forest_classes}
+\caption{Nodes $N_k$ of each class tree in the ten-class forest at $h=0$ (lin) and $h=16$ (2 seeds).}
+\label{fig:a-classes}
+\end{figure}
+
+% ------------------------------------------------------------------
+\clearpage
+\section*{Appendix B: double descent (Section 5)}
+\subsection*{Protocol P2}
+Training exactly 4000 steps without early stopping gives the same picture (Table~\ref{tab:p2}); the fall $d_{\mathrm{down}}$ is smaller than under P1 in \pTwoShallower{} of 6 paired settings.
+
+\begin{table}[!htbp]\centering\tablefont
+\input{tables/A1_peaks_P2}
+\caption{Peak criterion, protocol P2 ($\rho\in\{0,0.1,0.2\}$, 3 seeds).}
+\label{tab:p2}
+\end{table}
+
+\subsection*{Other noise mechanisms}
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/B1_noise_mechanisms}
+\caption{Root-only held-out error against width under four noise mechanisms (P1, 5 seeds for N1, 3 for the others): uniform label flips (N1), flips weighted towards ambiguous images (N2), Gaussian (N3) and Student-$t$ (N4) feature noise of standard deviation $\sigma$. Dashed: $h<\hint$; dot: peak.}
+\label{fig:b-mech}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/B2_cost_heatmap}
+\caption{$\Pstar$ of the full tree by node width and noise level (3 seeds); frame: smallest per noise level.}
+\label{fig:b-cost}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/B3_heldout_loss}
+\caption{Held-out cross-entropy of the root against width (P1); dotted: $\hint$ per noise level.}
+\label{fig:b-loss}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/B4_stepwise}
+\caption{P2, $\rho=0.2$: held-out error (left, band min--max over 3 seeds) and training error against the noisy labels (right) over training steps.}
+\label{fig:b-steps}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/B5_nscaling}
+\caption{Held-out error against width for three training sizes ($\rho=0.2$, P1). Dashed: $h<\hint$; dotted: $\hint$ per size.}
+\label{fig:b-n}
+\end{figure}
+
+% ------------------------------------------------------------------
+\clearpage
+\section*{Appendix C: receptive fields (Section 6)}
+\begin{figure}[!htbp]\centering
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth]{figs/C1_capacity_maps}\\[-2pt]{\footnotesize (a)}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth]{figs/C2_methods}\\[-2pt]{\footnotesize (b)}
+\end{minipage}
+\caption{Cats-vs-Dogs, four display images (confident cat, confident dog, one error of each class). (a) Root occlusion maps at increasing capacity ($\mathtt{mid}$ view); held-out error under each column title. (b) Occlusion, integrated gradients (smoothed for display) and exact CAM for the root of the linear tree.}
+\label{fig:c-maps}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/C3_concepts_interventions}
+\caption{Cats-vs-Dogs. Left: Spearman correlation of the root score with image statistics over 2000 held-out images. Right: fraction of the root score kept after each edit at $h=8$ and $h=32$, by view (bars: 95\% CI).}
+\label{fig:c-conc}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=\linewidth]{figs/C4_stability_panels}
+\caption{Similarity of the mean map to that of the linear root (top) and effective-area fraction (bottom) of root-only nodes against width (5 seeds, 100 held-out images). Dotted: $\hint$.}
+\label{fig:c-stab}
+\end{figure}
+
+\end{document}

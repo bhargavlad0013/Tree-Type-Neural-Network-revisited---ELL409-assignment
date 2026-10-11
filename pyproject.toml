@@ -1,0 +1,16 @@
+[project]
+name = "ttnn"
+version = "0.2.0"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.1","torchvision","numpy","scipy","scikit-learn","pandas","matplotlib","tqdm","pyyaml","pillow","datasets","pytest"]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

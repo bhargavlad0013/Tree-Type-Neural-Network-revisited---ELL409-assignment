@@ -1,0 +1,6 @@
+name: G
+set: {node.n_hidden: 1, task.name: cifar10}
+grid:
+  node.width: [0, 4, 16, 32, 64, 128, 256]
+  seed: [0, 1]
+order: [seed, node.width]

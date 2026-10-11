@@ -1,0 +1,7 @@
+name: C
+set: {node.n_hidden: 1, tree.mode: pruned}
+grid:
+  task.name: [cifar_catdog, catsdogs]
+  node.width: [0, 2, 8, 32]
+  seed: [0, 1, 2]
+order: [seed, task.name, node.width]

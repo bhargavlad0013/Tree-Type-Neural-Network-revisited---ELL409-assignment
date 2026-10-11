@@ -1,0 +1,11 @@
+\begin{tabular}{@{}l rrrrr rrrrr@{}}
+\toprule
+ & \multicolumn{5}{c}{CIFAR-10 (cat vs dog)} & \multicolumn{5}{c}{Cats-vs-Dogs}\\
+\cmidrule(r){2-6}\cmidrule(l){7-11}
+model & $N$ & $P$ & train \% & val & test & $N$ & $P$ & train \% & val & test\\
+\midrule
+linear-node tree (exact) & 378 & 24{,}925 & 100 & 0.740 & 0.749 & 248 & 16{,}389 & 100 & 0.832 & 0.831\\
+linear root alone & 1 & 65 & 81.8 & 0.797 & 0.793 & 1 & 65 & 86.7 & 0.858 & 0.863\\
+logistic regression & 1 & 65 & 81.8 & 0.800 & 0.800 & 1 & 65 & 87.5 & 0.863 & 0.872\\
+\bottomrule
+\end{tabular}
